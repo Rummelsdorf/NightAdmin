@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nightadmin"
+version = "0.1.0"
+description = "A local-LLM night shift: tidy disposable caches, read the news, write one report."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Rummelsdorf" }]
+keywords = ["ollama", "llm", "local-first", "systemd", "rss", "maintenance"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Systems Administration",
+]
+dependencies = []
+
+[project.scripts]
+nightadmin = "nightadmin.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Rummelsdorf/NightAdmin"
+Issues = "https://github.com/Rummelsdorf/NightAdmin/issues"
+
+[tool.setuptools]
+packages = ["nightadmin"]

@@ -1,0 +1,16 @@
+# Local configuration and generated data
+config.toml
+reports/*
+!reports/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+*.log
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/

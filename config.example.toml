@@ -1,0 +1,80 @@
+# NightAdmin configuration
+# Copy to config.toml (or run `nightadmin init`) and adjust.
+# Every key is optional; values below are the defaults.
+
+[general]
+report_dir = "~/projects/NightAdmin/reports"
+data_dir = "~/.local/share/nightadmin"
+quarantine_days = 7          # recoverable window; 0 purges at the next run
+max_runtime_minutes = 25     # soft budget: later phases are skipped/shortened
+keep_reports = 90
+notify = true                # desktop notification when a report is ready
+
+[llm]
+base_url = "http://127.0.0.1:11434"
+model = "qwen3.5:2b"         # 2B is the sweet spot for CPU-only nights
+timeout_seconds = 600        # CPU generation can take minutes
+temperature = 0.2
+num_ctx = 4096
+max_candidates = 25          # entries sent to the planner per run
+
+[cleanup]
+enabled = true
+apply = true                 # the nightly timer applies; use --dry-run to preview
+min_age_days = 7             # default for roots without their own age
+max_entries_per_run = 200
+max_megabytes_per_run = 2048 # at most 2 GiB quarantined per night
+fallback = "safe"            # "safe" or "report_only" when the LLM is down
+
+# Only direct children of these directories can ever be quarantined.
+# Add browser caches deliberately, e.g.
+#   { path = "~/.cache/mozilla/firefox/*/cache2", category = "firefox-cache", min_age_days = 14 }
+#   { path = "~/.cache/google-chrome", category = "chrome-cache", min_age_days = 14 }
+# Big model caches are intentionally NOT listed: ~/.cache/huggingface,
+# ~/.cache/torch and ~/.cache/whisper are expensive to rebuild.
+roots = [
+  { path = "~/.cache/pip",              category = "pip",        min_age_days = 14 },
+  { path = "~/.cache/uv",               category = "uv",         min_age_days = 14 },
+  { path = "~/.npm/_cacache",           category = "npm",        min_age_days = 14 },
+  { path = "~/.cache/pnpm",             category = "pnpm",       min_age_days = 14 },
+  { path = "~/.cache/yarn",             category = "yarn",       min_age_days = 14 },
+  { path = "~/.cache/go-build",         category = "go-build",   min_age_days = 14 },
+  { path = "~/.cache/ccache",           category = "ccache",     min_age_days = 14 },
+  { path = "~/.cache/thumbnails",       category = "thumbnails", min_age_days = 7  },
+  { path = "~/.local/share/Trash/files", category = "trash",     min_age_days = 30 },
+]
+
+# Never touched, even if a root or a buggy glob would match them.
+protected = [
+  "~", "~/.cache", "~/.local", "~/.local/share", "~/.local/share/nightadmin",
+  "~/.ssh", "~/.gnupg", "~/.config", "~/.password-store",
+  "~/Documents", "~/Pictures", "~/Videos", "~/Music",
+  "~/projects", "~/Downloads", "~/Desktop",
+]
+
+[news]
+enabled = true
+max_items_per_feed = 8
+max_total_items = 24         # keep the 2B prompt inside the CPU time budget
+max_age_hours = 48
+timeout_seconds = 20
+
+feeds = [
+  { name = "Hacker News",  url = "https://hnrss.org/frontpage" },
+  { name = "Ars Technica", url = "https://feeds.arstechnica.com/arstechnica/index" },
+  { name = "Heise",        url = "https://www.heise.de/rss/heise-atom.xml" },
+  { name = "The Verge",    url = "https://www.theverge.com/rss/index.xml" },
+]
+
+[system]
+disk_warn_percent = 85
+memory_warn_percent = 90
+large_file_threshold_mb = 1024
+large_file_limit = 10
+scan_home = "~"
+scan_max_seconds = 45
+ignore_failed_units = ["*.scope"]
+scan_excludes = [
+  ".git", "node_modules", ".cache", ".local/share/Trash",
+  "VirtualBox VMs", ".venv", "venv", "__pycache__",
+]
