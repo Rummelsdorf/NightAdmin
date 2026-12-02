@@ -190,6 +190,22 @@ def cmd_doctor(args: argparse.Namespace, cfg: Config) -> int:
     # Failed units are reported but do not block the nightly run; the report
     # surfaces them every night until they are fixed.
 
+    logs = snapshot.logs
+    if logs.enabled:
+        marker = "!!" if logs.critical_count else "ok"
+        print(
+            f"[{marker}] Logs: {len(logs.readable_sources)} readable source(s), "
+            f"{logs.scanned_lines} lines, {logs.error_groups} error group(s), "
+            f"{logs.warning_groups} warning group(s)"
+        )
+        for issue in logs.issues[:3]:
+            print(f"     {issue.severity}: {issue.title} ({issue.count}×)")
+        for source in logs.sources:
+            if not source.readable:
+                print(f"     skipped {source.path}: {source.note or 'unavailable'}")
+    else:
+        print("[--] Log scanning disabled")
+
     roots = roots_from_config(cfg.section("cleanup"))
     print(f"[ok] Cleanup roots that exist: {len(roots)}")
     for root in roots:

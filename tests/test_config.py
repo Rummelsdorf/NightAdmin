@@ -43,6 +43,15 @@ class ConfigTests(unittest.TestCase):
         cfg = Config()
         self.assertIn(".git", cfg.section("system")["scan_excludes"])
 
+    def test_log_defaults_and_validation(self) -> None:
+        cfg = Config()
+        self.assertTrue(cfg.section("logs")["enabled"])
+        self.assertTrue(cfg.section("logs")["paths"])
+        with self.assertRaises(ConfigError):
+            Config({"logs": {"paths": "not-a-list"}})
+        with self.assertRaises(ConfigError):
+            Config({"logs": {"max_bytes_per_file": 0}})
+
 
 class RootConfigTests(unittest.TestCase):
     def setUp(self) -> None:

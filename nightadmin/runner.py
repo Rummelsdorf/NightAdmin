@@ -368,6 +368,9 @@ def _summary_line(ctx: ReportContext) -> str:
         parts.append(f"{prefix} {human_bytes(ctx.cleanup.moved_bytes)}")
     if ctx.news:
         parts.append(f"{len(ctx.news.stories)} news stories")
+    logs = ctx.snapshot.logs
+    if logs.enabled and logs.issues:
+        parts.append(f"{logs.error_groups} log error group(s)")
     if ctx.errors:
         parts.append(f"{len(ctx.errors)} error(s)")
     if not parts:

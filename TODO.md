@@ -16,8 +16,11 @@ ordered by value, not by effort. Nothing here is a promise.
 - [x] JSON sidecar + `latest.md` symlink + report rotation
 - [x] Read-only, soft-failing probes: disks, memory, load, failed units,
       pending updates, journal size, large files, broken symlinks
+- [x] Read-only system-log scan: tail readable files (or journald fallback),
+      group errors/warnings, and attach a rule-based possible fix; flags the
+      issues NightAdmin can mitigate itself (e.g. a full disk)
 - [x] `doctor`, `news`, `cleanup`, `undo`, `quarantine`, `report`, `schedule` CLIs
-- [x] 57 offline unit/integration tests + GitHub Actions matrix (3.11–3.13)
+- [x] 77 offline unit/integration tests + GitHub Actions matrix (3.11–3.13)
 - [x] CPU performance budget and single-pass prompt design
 
 ## Next (v0.2) — make it more useful without making it riskier
@@ -77,3 +80,10 @@ ordered by value, not by effort. Nothing here is a promise.
 - The report writes real hostnames and paths. Keep the repo private if that is
   sensitive; `reports/` and `config.toml` are already gitignored.
 - Notification requires a user D-Bus session; failures are silent by design.
+- Log fixes are rule-based, not model-generated. Known patterns (disk I/O,
+  OOM, ACPI, service failures, network, thermal, AppArmor, Tor, desktop apps)
+  get a specific hint; everything else gets a generic "inspect and fix" hint.
+  The scanner never edits logs and cannot run privileged repair tools.
+- Log counts are grouped by a normalised message signature. Scanning both
+  `syslog` and `kern.log` is de-duplicated by timestamp + message, but a line
+  repeated with different volatile values may still appear in separate groups.

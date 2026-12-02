@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .logs import LogScan, collect as collect_logs
+
 GiB = 1024**3
 
 # Broken links that every desktop has while idle; reporting them is pure noise.
@@ -63,6 +65,7 @@ class Snapshot:
     caches: list[tuple[str, int]] = field(default_factory=list)
     large_files: list[tuple[str, int]] = field(default_factory=list)
     broken_symlinks: list[str] = field(default_factory=list)
+    logs: LogScan = field(default_factory=LogScan)
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -299,6 +302,11 @@ def collect(cfg: dict[str, Any]) -> Snapshot:
         snapshot.journal_bytes = _journal_bytes()
     except Exception as exc:  # noqa: BLE001
         notes.append(f"journal probe failed: {exc}")
+
+    try:
+        snapshot.logs = collect_logs(cfg.get("logs", {}))
+    except Exception as exc:  # noqa: BLE001
+        notes.append(f"log scan failed: {exc}")
 
     deadline = time.monotonic() + 20
     cache_roots = [Path(os.path.expanduser("~/.cache")), Path(os.path.expanduser("~/.npm"))]

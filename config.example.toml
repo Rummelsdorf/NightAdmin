@@ -66,6 +66,34 @@ feeds = [
   { name = "The Verge",    url = "https://www.theverge.com/rss/index.xml" },
 ]
 
+[logs]
+enabled = true
+# Only files the current user can open are read. Missing or unreadable files
+# are listed in the report; they never abort the run.
+paths = [
+  "/var/log/syslog",
+  "/var/log/messages",
+  "/var/log/kern.log",
+  "/var/log/auth.log",
+  "/var/log/daemon.log",
+]
+use_journal = true           # fall back to journalctl when no file is readable
+window_hours = 24            # only recent lines are considered
+max_bytes_per_file = 2000000 # read only the tail of each file
+max_issues = 8               # groups shown in the report
+ignore_patterns = [          # routine desktop noise
+  "Could not get pidns",
+  "Realtime error",
+  "Failed to connect to bus: No such file or directory",
+  "gkr-pam: unable to locate daemon control file",
+  "A start job is running",
+  "error: 0", "errors=0", "warnings=0",
+  "llama-server.*request cancelled while waiting for model",
+  "llama-server.*Failed to read connection",
+  "JSON schema conversion was incomplete",
+  "Use --ui/--no-ui",
+]
+
 [system]
 disk_warn_percent = 85
 memory_warn_percent = 90

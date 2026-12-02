@@ -99,6 +99,40 @@ DEFAULTS: dict[str, Any] = {
             },
         ],
     },
+    "logs": {
+        # Read-only scan of user-readable log files. Nothing is modified.
+        "enabled": True,
+        "paths": [
+            "/var/log/syslog",
+            "/var/log/messages",
+            "/var/log/kern.log",
+            "/var/log/auth.log",
+            "/var/log/daemon.log",
+        ],
+        # Fall back to journald when no file above is readable (or when all
+        # are missing). This avoids double-reporting on rsyslog systems.
+        "use_journal": True,
+        "window_hours": 24,
+        # Only the tail of each file is read, so huge logs stay cheap.
+        "max_bytes_per_file": 2_000_000,
+        "max_issues": 8,
+        # Routine desktop noise that should not reach the report.
+        "ignore_patterns": [
+            "Could not get pidns",
+            "Realtime error",
+            "Failed to connect to bus: No such file or directory",
+            "gkr-pam: unable to locate daemon control file",
+            "A start job is running",
+            "error: 0",
+            "errors=0",
+            "warnings=0",
+            # NightAdmin's own Ollama traffic is not a system problem.
+            "llama-server.*request cancelled while waiting for model",
+            "llama-server.*Failed to read connection",
+            "JSON schema conversion was incomplete",
+            "Use --ui/--no-ui",
+        ],
+    },
     "system": {
         "disk_warn_percent": 85,
         "memory_warn_percent": 90,
@@ -192,6 +226,18 @@ class Config:
             if not isinstance(feed, dict) or "url" not in feed:
                 raise ConfigError("each news.feeds entry needs a 'url'")
             feed.setdefault("name", feed["url"])
+
+        logs = self.data["logs"]
+        if not isinstance(logs["paths"], list):
+            raise ConfigError("logs.paths must be an array of paths")
+        if int(logs["max_bytes_per_file"]) <= 0:
+            raise ConfigError("logs.max_bytes_per_file must be > 0")
+        if int(logs["window_hours"]) < 1:
+            raise ConfigError("logs.window_hours must be >= 1")
+        if int(logs["max_issues"]) < 1:
+            raise ConfigError("logs.max_issues must be >= 1")
+        if not isinstance(logs["ignore_patterns"], list):
+            raise ConfigError("logs.ignore_patterns must be an array of strings")
 
     # -- convenience accessors -------------------------------------------------
 

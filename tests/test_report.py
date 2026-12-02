@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from nightadmin.cleanup import Candidate, CleanupPlan, CleanupResult, Decision, MovedEntry, Root
+from nightadmin.logs import LogIssue, LogScan, LogSource
 from nightadmin.news import FeedStatus, NewsDigest, Story
 from nightadmin.report import ReportContext, health, human_bytes, human_duration, render, to_json
 from nightadmin.system import Disk, Snapshot
@@ -31,6 +32,14 @@ def snapshot(disk_percent: float = 50, mem_percent: float = 40) -> Snapshot:
         caches=[("/home/u/.cache", 12 * GiB)],
         large_files=[("/home/u/big.iso", 2 * GiB)],
         broken_symlinks=["/home/u/dead"],
+        logs=LogScan(
+            sources=[
+                LogSource("/var/log/syslog", True, lines=400, matches=0),
+                LogSource("/var/log/messages", False, note="not found"),
+            ],
+            scanned_lines=400,
+            window_hours=24,
+        ),
     )
 
 
@@ -125,6 +134,39 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(payload["news"]["stories"][0]["title"], "Chip breakthrough")
         self.assertTrue(payload["cleanup"]["llm_used"])
         self.assertEqual(payload["system"]["disks"][0]["mount"], "/")
+
+    def test_system_logs_section_reports_issues_and_fixes(self) -> None:
+        ctx = context()
+        ctx.snapshot.logs.issues.append(
+            LogIssue(
+                title="Storage I/O error",
+                severity="error",
+                count=3,
+                sample="kernel: Buffer I/O error on dev sda",
+                sources=["/var/log/kern.log"],
+                fix="Back up important data and check the drive with smartctl.",
+                nightadmin_help=False,
+                critical=True,
+            )
+        )
+
+        text = render(ctx)
+        self.assertIn("### System logs", text)
+        self.assertIn("3× error", text)
+        self.assertIn("Storage I/O error", text)
+        self.assertIn("Possible fix", text)
+        self.assertIn("smartctl", text)
+        self.assertTrue(health(ctx)[0].startswith("🔴"))
+
+        payload = to_json(ctx)
+        self.assertEqual(payload["logs"]["issues"][0]["title"], "Storage I/O error")
+        self.assertTrue(payload["logs"]["issues"][0]["critical"])
+
+    def test_system_logs_section_when_clean(self) -> None:
+        text = render(context())
+        self.assertIn("### System logs", text)
+        self.assertIn("No error or warning", text)
+        self.assertNotIn("Possible fix", text)
 
     def test_human_formatters(self) -> None:
         self.assertEqual(human_bytes(0), "0 B")

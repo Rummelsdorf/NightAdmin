@@ -24,6 +24,9 @@ feeds you configure; all summarization runs on `localhost` through
         │ fetch RSS/Atom → de-dupe → local LLM      │◄── Ollama
         │  └─ top stories (ids only, never URLs)    │
         ├───────────────────────────────────────────┤
+        │ scan readable logs → grouped errors       │
+        │  └─ rule-based fixes (never edits logs)   │
+        ├───────────────────────────────────────────┤
         │ collect system health + trends            │
         └───────────────────┬───────────────────────┘
                             ▼
@@ -38,9 +41,11 @@ feeds you configure; all summarization runs on `localhost` through
 
 1. **News — tech & AI** — 3–6 top stories with a one-sentence "why it matters",
    source links, notable extras, and per-feed status.
-2. **Local system report** — distro/kernel/uptime/load/memory/disks, cleanup
-   actions by category, safety rejections, findings such as failed units or
-   pending updates, and a comparison with the previous run.
+2. **Local system report** — distro/kernel/uptime/load/memory/disks, a
+   **System logs** section that groups errors and warnings from readable log
+   files and attaches a possible fix to each, cleanup actions by category,
+   safety rejections, findings such as failed units or pending updates, and a
+   comparison with the previous run.
 
 See [`examples/report.example.md`](examples/report.example.md) for the full shape.
 
@@ -116,6 +121,12 @@ deterministic. The LLM is an *advisor*, not an actor.
 - **No privilege escalation.** NightAdmin never calls `sudo`, never updates
   packages, never edits configs. Suggestions such as `journalctl --vacuum-size`
   are printed for *you* to run.
+- **Logs are read-only.** NightAdmin reads only the tail of logs the current
+  user can already open. It never truncates, rotates, or edits them, and log
+  contents never leave the machine. Missing or unreadable files are reported,
+  not treated as errors. Each grouped issue gets a deterministic fix; the few
+  problems NightAdmin can mitigate itself (for example a full disk, via its
+  cleanup phase) are labelled **NightAdmin can help**.
 - **LLM down? Safe fallback.** If Ollama is unavailable, the default
   `fallback = "safe"` still quarantines only policy-eligible, pre-vetted cache
   entries. Set `fallback = "report_only"` if you want it to do nothing without
@@ -153,6 +164,12 @@ Most useful knobs:
 | `quarantine_days` | `7` | Recoverable window before purging. |
 | `news.feeds` | HN, Ars, Heise, Verge | Any RSS/Atom URLs. |
 | `news.max_total_items` | `24` | Prompt size / CPU time control. |
+| `logs.enabled` | `true` | Scan readable system logs for errors/warnings. |
+| `logs.paths` | syslog, messages, kern, auth, daemon | Files to read (tail only). |
+| `logs.use_journal` | `true` | Fall back to `journalctl` when no file is readable. |
+| `logs.window_hours` | `24` | Only recent log lines are considered. |
+| `logs.max_issues` | `8` | Grouped issues shown in the report. |
+| `logs.ignore_patterns` | desktop noise | Regexes for messages to skip. |
 | `system.disk_warn_percent` | `85` | Yellow health threshold. |
 
 Add a root only if losing it is harmless. For example, browser caches are
@@ -187,6 +204,9 @@ on a GPU and let NightAdmin use it through the same Ollama endpoint.
 
 - Headlines, summaries, file paths, and sizes are sent to **`127.0.0.1:11434`
   only** — your own Ollama instance.
+- Log lines are parsed locally and are **not** sent to the LLM or any network
+  service; only the resulting short issue titles and fix hints appear in the
+  report.
 - Reports are local files and are gitignored. Keep the repo private if your
   hostname/paths are sensitive; the code is public.
 - RSS requests reveal your IP to those publishers, as any feed reader does.
@@ -200,13 +220,14 @@ nightadmin/
 ├── runner.py     # nightly orchestration + report/state writing
 ├── cleanup.py    # scanner, policy, LLM ranking, quarantine, quotas
 ├── news.py       # RSS/Atom parsing, de-dupe, summarization, fallback
+├── logs.py       # read-only log scan, grouping, rule-based fixes
 ├── system.py     # read-only health probes (soft-fail)
 ├── report.py     # Markdown + JSON rendering
 ├── state.py      # SQLite run history and seen-news de-dupe
 ├── llm.py        # minimal Ollama client + robust JSON parsing
 ├── schedule.py   # systemd user timer install/status
 └── config.py     # TOML defaults, merge, validation
-tests/            # 57 stdlib unittest tests, no network required
+tests/            # 77 stdlib unittest tests, no network required
 ```
 
 ## Development
@@ -223,7 +244,9 @@ it never touches your real caches. CI runs it on Python 3.11–3.13.
 
 This is a **0.1 prototype**. It does not vacuum the system journal, run package
 updates, deduplicate files, or monitor SMART data — all deliberate, because
-those need root or carry more risk. See [TODO.md](TODO.md) for the prioritized
+those need root or carry more risk. Log fixes are rule-based: NightAdmin
+explains the likely cause and the command to run, but never edits logs or
+executes privileged repair tools. See [TODO.md](TODO.md) for the prioritized
 backlog, including a true tool-calling agent loop and pluggable report delivery.
 
 ## License

@@ -2,9 +2,9 @@
 
 **03:00** · host `mintbox` · mode `apply` · model `qwen3.5:2b` · runtime 6m 41s
 
-**Health** 🟡 minor issues
+**Health** 🔴 needs attention
 
-> 5 top stories from 21 new items · quarantined 2.0 GiB in 37 entries (reclaimed when the quarantine expires).
+> 5 top stories from 21 new items · quarantined 2.0 GiB in 37 entries · 3 critical log issue(s).
 
 ## 1. News — tech & AI
 
@@ -56,6 +56,37 @@
 
 Largest cache areas: `cache` 10.1 GiB · `.npm` 1.1 GiB.
 
+### System logs
+
+Scanned 16,422 lines from 3 readable source(s) over the last 24h: **2 error group(s)**, **2 warning group(s)**.
+
+- 🔴 **8× error — Storage I/O error**
+  `kernel: sd 2:0:0:0: [sdc] Sense Key : Hardware Error [current]`
+  _Seen in: `/var/log/kern.log`, `/var/log/syslog`_
+  **Possible fix (manual):** Back up important data now and check the drive's health with `sudo smartctl -a /dev/sdX` (package `smartmontools`). If the error count keeps rising, replace the disk before it fails completely.
+
+- 🔴 **3× error — Out of memory**
+  `systemd[1642]: app-org.gnome.Terminal.slice: A process of this unit has been killed by the OOM killer.`
+  _Seen in: `/var/log/syslog`_
+  **Possible fix (manual):** A process was killed for using too much memory. Close heavy apps, add swap, or cap the process with `systemd-run --scope -p MemoryMax=2G ...`.
+
+- ⚠️ **14× warning — Desktop portal error**
+  `xdg-desktop-por[3245849]: Backend call failed: GDBus.Error:org.gnome.SessionManager.GeneralError: Application ID not specified`
+  _Seen in: `/var/log/syslog`_
+  **Possible fix (manual):** Log out and back in, or restart the portal with `systemctl --user restart xdg-desktop-portal`. This is usually cosmetic.
+
+- ⚠️ **4× warning — ACPI firmware error**
+  `kernel: ACPI BIOS Error (bug): Could not resolve symbol [\_SB.UBTC.RUCC], AE_NOT_FOUND`
+  _Seen in: `/var/log/kern.log`, `/var/log/syslog`_
+  **Possible fix (manual):** These come from the BIOS/UEFI tables, not failing hardware. Update the firmware from the vendor, or ignore them if the machine is stable.
+
+<details><summary>Unreadable log sources</summary>
+
+- `/var/log/messages` — not found
+- `/var/log/daemon.log` — not found
+
+</details>
+
 ### Cleanup
 
 Moved **37 entries, 2.0 GiB** to quarantine session `20261202-030000`.
@@ -89,6 +120,7 @@ Restore with `nightadmin undo 20261202-030000` (kept until 7 days have passed).
 - A reboot is pending (kernel or library update).
 - 4 package update(s) available.
 - Failed systemd units: `casper-md5check.service`
+- System logs show 3 critical issue(s): Storage I/O error, Out of memory. See **System logs** for the suggested fix.
 - News summarization was degraded; headlines are shown without analysis.
 
 Large files worth reviewing:

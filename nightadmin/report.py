@@ -107,6 +107,8 @@ def render(ctx: ReportContext) -> str:
     out.append("")
     out.extend(_health_section(snap))
     out.append("")
+    out.extend(_logs_section(snap))
+    out.append("")
     out.extend(_cleanup_section(ctx))
     out.append("")
     out.extend(_findings_section(findings, snap))
@@ -139,6 +141,12 @@ def _headline_summary(ctx: ReportContext) -> str:
                 f"quarantined {human_bytes(ctx.cleanup.moved_bytes)} "
                 f"in {len(ctx.cleanup.moved)} entries"
             )
+    logs = ctx.snapshot.logs
+    if logs.enabled and logs.issues:
+        if logs.critical_count:
+            bits.append(f"{logs.critical_count} critical log issue(s)")
+        elif logs.error_groups:
+            bits.append(f"{logs.error_groups} log error group(s)")
     if ctx.errors:
         bits.append(f"{len(ctx.errors)} error(s) — see diagnostics")
     return "> " + " · ".join(bits) + "." if bits else "> Quiet night: nothing to report."
@@ -171,6 +179,24 @@ def health(ctx: ReportContext) -> tuple[str, list[str]]:
         findings.append(
             f"Journal is {human_bytes(cfg.journal_bytes)} — `sudo journalctl --vacuum-size=500M` could help."
         )
+    logs = cfg.logs
+    if logs.enabled:
+        critical_logs = [issue for issue in logs.issues if issue.critical]
+        error_logs = [issue for issue in logs.issues if issue.severity == "error"]
+        if critical_logs:
+            critical = True
+            names = ", ".join(
+                dict.fromkeys(issue.title for issue in critical_logs[:3])
+            )
+            findings.append(
+                f"System logs show {len(critical_logs)} critical issue(s): {names}. "
+                "See **System logs** for the suggested fix."
+            )
+        elif error_logs:
+            findings.append(
+                f"System logs contain {len(error_logs)} error group(s); "
+                "see **System logs** for the suggested fix."
+            )
     if ctx.news and ctx.news.llm_error:
         findings.append("News summarization was degraded; headlines are shown without analysis.")
     if ctx.plan and ctx.plan.llm_error:
@@ -265,6 +291,67 @@ def _health_section(snap: Snapshot) -> list[str]:
         out.append("Largest cache areas: " + " · ".join(
             f"`{Path(path).name}` {human_bytes(size)}" for path, size in snap.caches[:4]
         ) + ".")
+    return out
+
+
+def _logs_section(snap: Snapshot) -> list[str]:
+    logs = snap.logs
+    out: list[str] = ["### System logs", ""]
+    if not logs.enabled:
+        out.append("_System log scanning is disabled in the configuration._")
+        return out
+
+    readable = logs.readable_sources
+    if not readable:
+        out.append(
+            "_No readable log sources were found. NightAdmin only reads logs the "
+            "current user can open; see Diagnostics for permission notes._"
+        )
+        return out
+
+    scope = f"the last {logs.window_hours}h"
+    if not logs.issues:
+        out.append(
+            f"No error or warning messages were found in {len(readable)} readable "
+            f"log source(s) over {scope} ({logs.scanned_lines} lines scanned)."
+        )
+        return out
+
+    out.append(
+        f"Scanned {logs.scanned_lines} lines from {len(readable)} readable source(s) "
+        f"over {scope}: **{logs.error_groups} error group(s)**, "
+        f"{logs.warning_groups} warning group(s)."
+    )
+    out.append("")
+    for issue in logs.issues:
+        if issue.critical:
+            marker = "🔴"
+        elif issue.severity == "error":
+            marker = "⚠️"
+        else:
+            marker = "•"
+        out.append(
+            f"- {marker} **{issue.count}× {issue.severity} — {esc(issue.title)}**"
+        )
+        if issue.sample:
+            out.append(f"  `{esc(issue.sample)}`")
+        if issue.sources:
+            rendered = ", ".join(f"`{esc(source)}`" for source in issue.sources[:4])
+            out.append(f"  _Seen in: {rendered}_")
+        if issue.nightadmin_help:
+            out.append(f"  **NightAdmin can help:** {esc(issue.fix)}")
+        else:
+            out.append(f"  **Possible fix (manual):** {esc(issue.fix)}")
+        out.append("")
+
+    skipped = [source for source in logs.sources if not source.readable]
+    if skipped:
+        out.append("<details><summary>Unreadable log sources</summary>")
+        out.append("")
+        for source in skipped:
+            out.append(f"- `{esc(source.path)}` — {esc(source.note or 'unavailable')}")
+        out.append("")
+        out.append("</details>")
     return out
 
 
@@ -424,6 +511,13 @@ def _diagnostics_section(ctx: ReportContext) -> list[str]:
     if ctx.snapshot.notes:
         for note in ctx.snapshot.notes:
             out.append(f"- Probe note: {esc(note)}")
+    if ctx.snapshot.logs.enabled:
+        for source in ctx.snapshot.logs.sources:
+            if not source.readable:
+                out.append(
+                    f"- Log source skipped: `{esc(source.path)}` — "
+                    f"{esc(source.note or 'unavailable')}"
+                )
     for error in ctx.errors:
         out.append(f"- Error: {esc(error)}")
     if not ctx.snapshot.notes and not ctx.errors and not (ctx.plan and ctx.plan.llm_error):
@@ -481,6 +575,34 @@ def to_json(ctx: ReportContext) -> dict[str, Any]:
                 {"path": path, "bytes": size} for path, size in ctx.snapshot.large_files
             ],
             "broken_symlinks": ctx.snapshot.broken_symlinks,
+        },
+        "logs": {
+            "enabled": ctx.snapshot.logs.enabled,
+            "window_hours": ctx.snapshot.logs.window_hours,
+            "scanned_lines": ctx.snapshot.logs.scanned_lines,
+            "sources": [
+                {
+                    "path": source.path,
+                    "readable": source.readable,
+                    "lines": source.lines,
+                    "matches": source.matches,
+                    "note": source.note,
+                }
+                for source in ctx.snapshot.logs.sources
+            ],
+            "issues": [
+                {
+                    "title": issue.title,
+                    "severity": issue.severity,
+                    "count": issue.count,
+                    "critical": issue.critical,
+                    "nightadmin_help": issue.nightadmin_help,
+                    "sources": issue.sources,
+                    "sample": issue.sample,
+                    "fix": issue.fix,
+                }
+                for issue in ctx.snapshot.logs.issues
+            ],
         },
         "cleanup": {
             "enabled": ctx.cleanup_enabled,
